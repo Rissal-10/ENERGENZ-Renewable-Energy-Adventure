@@ -1,0 +1,154 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all unmatched reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'ownerId', 'playerName', 'playerClass',
+          'xp', 'completedMissions', 'preTestDone', 'postTestDone',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'ownerId', 'playerName', 'playerClass',
+          'playerSchool', 'playerAge', 'researchConsent',
+          'xp', 'completedMissions', 'preTestDone', 'postTestDone',
+          'preTestScore', 'postTestScore', 'createdAt', 'updatedAt'
+        ])
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80
+        && data.playerClass is string && data.playerClass.size() >= 1 && data.playerClass.size() <= 40
+        && (!('playerSchool' in data) || (data.playerSchool is string && data.playerSchool.size() <= 100))
+        && (!('playerAge' in data) || (data.playerAge is string && data.playerAge.size() <= 10))
+        && (!('researchConsent' in data) || data.researchConsent is bool)
+        && data.xp is int && data.xp >= 0 && data.xp <= 10000
+        && data.completedMissions is list && data.completedMissions.size() <= 6
+        && (data.completedMissions.size() == 0 || data.completedMissions[0] is int)
+        && data.preTestDone is bool
+        && data.postTestDone is bool
+        && (!('preTestScore' in data) || (data.preTestScore is int && data.preTestScore >= 0 && data.preTestScore <= 100))
+        && (!('postTestScore' in data) || (data.postTestScore is int && data.postTestScore >= 0 && data.postTestScore <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMissionRecord(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'eventId', 'ownerId', 'sessionId', 'missionId',
+          'simulationAttempts', 'decisionId', 'reflectionCorrect',
+          'xpEarned', 'durationSeconds', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerId', 'sessionId', 'missionId',
+          'simulationAttempts', 'decisionId', 'reflectionCorrect',
+          'xpEarned', 'durationSeconds', 'createdAt'
+        ])
+        && data.eventId is string && data.eventId.size() >= 4 && data.eventId.size() <= 120 && isValidId(data.eventId)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.missionId is int && data.missionId >= 1 && data.missionId <= 6
+        && data.simulationAttempts is int && data.simulationAttempts >= 1 && data.simulationAttempts <= 100
+        && data.decisionId is string && data.decisionId.size() >= 1 && data.decisionId.size() <= 80
+        && data.reflectionCorrect is int && data.reflectionCorrect >= 0 && data.reflectionCorrect <= 3
+        && data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 200
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTestResult(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'eventId', 'ownerId', 'sessionId', 'testType',
+          'score', 'answers', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerId', 'sessionId', 'testType',
+          'score', 'answers', 'createdAt'
+        ])
+        && data.eventId is string && data.eventId.size() >= 4 && data.eventId.size() <= 120 && isValidId(data.eventId)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.testType is string && (data.testType == 'pre' || data.testType == 'post')
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.answers is list && data.answers.size() == 10 && data.answers[0] is string
+        && data.createdAt is timestamp;
+    }
+
+    // Connection validation probe (read-only denial still proves online connectivity)
+    match /test/connection {
+      allow get: if false;
+    }
+
+    // Strictly owner-isolated player sessions (no public leaderboards or cross-user reads)
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(sessionId)
+        && isValidSession(incoming(), userId, sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(sessionId)
+        && isValidSession(incoming(), userId, sessionId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().sessionId == existing().sessionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName', 'playerClass', 'playerSchool', 'playerAge', 'researchConsent',
+          'xp', 'completedMissions', 'preTestDone', 'postTestDone',
+          'preTestScore', 'postTestScore', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+
+      match /missions/{missionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(missionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(sessionId)
+          && isValidId(missionId)
+          && isValidMissionRecord(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId));
+        allow update, delete: if false;
+      }
+
+      match /tests/{testId} {
+        allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(testId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(sessionId)
+          && isValidId(testId)
+          && isValidTestResult(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId));
+        allow update, delete: if false;
+      }
+    }
+  }
+}

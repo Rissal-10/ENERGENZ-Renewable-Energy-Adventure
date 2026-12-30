@@ -1,0 +1,6 @@
+{
+  "name": "ENERGENZ – Renewable Energy Adventure",
+  "description": "Game edukasi interaktif 3D untuk melatih literasi energi terbarukan dan berpikir sistem melalui misi mikrohidro, turbin angin, panel surya, biomassa, serta ENERGENZ LAB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
