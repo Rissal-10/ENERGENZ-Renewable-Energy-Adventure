@@ -100,6 +100,7 @@ const _targetLookAt = new THREE.Vector3();
 const _skyColor = new THREE.Color();
 const _projAnchor = new THREE.Vector3();
 const _projPin = new THREE.Vector3();
+const _pulsePos = new THREE.Vector3();
 const _projectedMarkers: MapMarkerProjection[] = MAP_LANDMARK_ANCHORS.map((m) => ({
   id: m.id,
   x: 50,
@@ -320,10 +321,11 @@ function EnergenzScene3DCanvas(props: Scene3DStateProps) {
           presetCfg.target[1] + (presetCfg.pos[1] - presetCfg.target[1]) * mapScale,
           presetCfg.target[2] + (presetCfg.pos[2] - presetCfg.target[2]) * mapScale,
         );
-        // Subtle idle breathing orbit on hero screen
+        // Lively sunrise showcase glide on hero screen while user isn't dragging
         if (s.preset === 'hero') {
-          _targetCamPos.x += Math.sin(elapsed * 0.35) * 0.7;
-          _targetCamPos.y += Math.cos(elapsed * 0.45) * 0.18;
+          _targetCamPos.x += Math.sin(elapsed * 0.42) * 1.15;
+          _targetCamPos.y += Math.sin(elapsed * 0.84) * 0.24;
+          _targetCamPos.z += Math.cos(elapsed * 0.42) * 0.42;
         }
         _targetLookAt.set(...presetCfg.target);
         camera.position.lerp(_targetCamPos, dampAlpha);
@@ -490,6 +492,54 @@ function EnergenzScene3DCanvas(props: Scene3DStateProps) {
       }
       (scene.fog as THREE.FogExp2).color.lerp(_skyColor, 1 - Math.exp(-3 * dt));
       village.cloudsGroup.position.x = Math.sin(elapsed * 0.15) * 1.5;
+
+      // Fluttering Merah-Putih flag in island coastal breeze
+      village.flagGroup.rotation.y =
+        Math.sin(elapsed * 4.2) * 0.24 + Math.cos(elapsed * 2.4) * 0.08;
+
+      // Soaring coastal seabirds circling smoothly above the sunrise island
+      for (let i = 0; i < village.soaringBirds.length; i++) {
+        const b = village.soaringBirds[i];
+        const angle = elapsed * b.speed + b.phase;
+        const bx = b.centerX + Math.cos(angle) * b.radius;
+        const bz = b.centerZ + Math.sin(angle) * b.radius;
+        const by = b.height + Math.sin(elapsed * 1.4 + b.phase) * 0.32;
+        b.group.position.set(bx, by, bz);
+        // Face tangent direction of circular flight path
+        b.group.rotation.y = -angle;
+        b.group.rotation.z = 0.18;
+        const flap = Math.sin(elapsed * 6.8 + b.phase * 2.3) * 0.52;
+        b.leftWing.rotation.z = flap;
+        b.rightWing.rotation.z = -flap;
+      }
+
+      // Rising golden embers above campfire
+      for (let i = 0; i < village.campfireEmbers.length; i++) {
+        const e = village.campfireEmbers[i];
+        const cycle = (elapsed * e.speed + e.offset) % 1;
+        const swirl = elapsed * 2.4 + e.angleOffset;
+        e.mesh.position.set(
+          Math.cos(swirl) * e.swayRadius * (0.4 + cycle),
+          0.32 + cycle * 1.45,
+          Math.sin(swirl) * e.swayRadius * (0.4 + cycle),
+        );
+        const sVal = Math.max(0.01, (1 - cycle) * 1.15);
+        e.mesh.scale.setScalar(sVal);
+      }
+
+      // Flowing clean-energy pulses traveling along overhead island power lines
+      const gridActive = houseGlow > 0.18;
+      for (let i = 0; i < village.powerPulses.length; i++) {
+        const p = village.powerPulses[i];
+        p.mesh.visible = gridActive;
+        if (gridActive) {
+          const t = (elapsed * p.speed + p.offset) % 1;
+          p.curve.getPointAt(t, _pulsePos);
+          p.mesh.position.copy(_pulsePos);
+          const pulseScale = 0.85 + Math.sin(elapsed * 7 + i) * 0.25;
+          p.mesh.scale.setScalar(pulseScale);
+        }
+      }
 
       renderer.render(scene, camera);
 

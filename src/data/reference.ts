@@ -137,11 +137,25 @@ function isDuplicateEvent(sheet, eventId) {
   return ids.some(r => String(r[0]) === String(eventId));
 }
 
+// Jalankan fungsi tesIzin ini SEKALI dari tombol Run di editor Apps Script
+// untuk menyetujui izin Google Sheets dan membuat tab Misi & Tes otomatis.
+function tesIzin() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheet(ss, SHEET_MISI, HEADER_MISI);
+  ensureSheet(ss, SHEET_TES, HEADER_TES);
+  Logger.log('Izin aktif! Tab Misi dan Tes siap digunakan.');
+}
+
+function doGet() {
+  return json({ ok: true, status: 'ENERGENZ Sheets Web App aktif!' });
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
     const body = JSON.parse(e.postData.contents);
+    if (body.kind === 'ping') return json({ ok: true, pong: true });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (body.kind === 'mission') {
       const sheet = ensureSheet(ss, SHEET_MISI, HEADER_MISI);

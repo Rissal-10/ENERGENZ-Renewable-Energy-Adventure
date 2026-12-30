@@ -168,8 +168,8 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
   ];
 
   return (
-    <main id="lab" className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <main id="lab" className="mx-auto w-full max-w-6xl flex-1 px-4 py-3 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -264,8 +264,8 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
             </div>
           </div>
 
-          <div id="labBody" className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <section className="flex flex-col gap-4 lg:col-span-6">
+          <div id="labBody" className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <section className="flex flex-col gap-3 lg:col-span-6">
               <EnergenzScene3D
                 preset="lab"
                 weather={weather}
@@ -284,10 +284,10 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                 biogasVolume={Math.min(100, allocation.biomassa * 26 + consequences.labBonusBiogas)}
                 biogasLeaky={false}
                 biogasLightLevel={activeEval.poweredBuildings.puskesmas ? 90 : 25}
-                className="h-[300px] sm:h-[360px] w-full shadow-2xl"
+                className="h-[235px] sm:h-[265px] w-full shadow-2xl"
               />
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 {[
                   { name: 'Puskesmas', need: 35, lit: activeEval.poweredBuildings.puskesmas, icon: Hospital },
                   { name: 'Rumah Warga', need: 30, lit: activeEval.poweredBuildings.rumah, icon: Home },
@@ -297,7 +297,7 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                   return (
                     <div
                       key={b.name}
-                      className={`rounded-2xl border p-3.5 ${
+                      className={`rounded-2xl border p-2.5 ${
                         b.lit
                           ? 'border-[#2EE6A6]/50 bg-[#14204A]'
                           : 'border-white/10 bg-[#10183B] opacity-80'
@@ -305,7 +305,7 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                     >
                       <div className="flex items-center justify-between">
                         <Icon
-                          className={`h-5 w-5 ${b.lit ? 'text-[#FFD23F]' : 'text-slate-500'}`}
+                          className={`h-4 w-4 ${b.lit ? 'text-[#FFD23F]' : 'text-slate-500'}`}
                           aria-hidden="true"
                         />
                         {b.lit ? (
@@ -314,20 +314,20 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                           <XCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />
                         )}
                       </div>
-                      <p className="mt-2 text-xs sm:text-sm font-bold text-white">{b.name}</p>
+                      <p className="mt-1.5 text-xs font-bold text-white">{b.name}</p>
                       <p className="text-[11px] text-slate-300">
-                        Butuh {b.need} · {b.lit ? 'Menyala Terang' : 'Belum Cukup'}
+                        Butuh {b.need} · {b.lit ? 'Menyala' : 'Kurang'}
                       </p>
                     </div>
                   );
                 })}
               </div>
 
-              <div className="rounded-2xl border border-white/12 bg-[#14204A] p-4">
+              <div className="rounded-2xl border border-white/12 bg-[#14204A] p-3">
                 <p className="text-xs font-semibold text-slate-300">
-                  Ketangguhan Kombinasi di 3 Kondisi Cuaca:
+                  Ketangguhan di 3 Kondisi Cuaca:
                 </p>
-                <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
+                <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                   {[
                     { label: 'Cerah', ev: evalCerah },
                     { label: 'Mendung', ev: evalMendung },
@@ -356,11 +356,11 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
               </div>
             </section>
 
-            <section className="flex flex-col gap-4 lg:col-span-6">
-              <div className="rounded-3xl border border-white/15 bg-[#14204A] p-5 shadow-2xl">
+            <section className="flex flex-col gap-3 lg:col-span-6">
+              <div className="rounded-3xl border border-white/15 bg-[#14204A] p-4 shadow-2xl">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-2xl text-[#FFD23F]">Atur Bauran Energi Pulau</h2>
-                  <div className="flex items-center gap-4 text-xs sm:text-sm font-mono-num font-bold">
+                  <h2 className="font-display text-xl text-[#FFD23F]">Atur Bauran Energi Pulau</h2>
+                  <div className="flex items-center gap-3 text-xs font-mono-num font-bold">
                     <span className={activeEval.withinBudget ? 'text-[#2EE6A6]' : 'text-rose-400'}>
                       Biaya: {activeEval.totalCost}/{activeEval.maxBudget}
                     </span>
@@ -370,43 +370,43 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                   </div>
                 </div>
 
-                <p className="mt-2 rounded-xl bg-[#0C1433]/85 p-3 text-xs sm:text-sm text-slate-200 border border-white/10">
+                <p className="mt-2 rounded-xl bg-[#0C1433]/85 px-3 py-2 text-xs text-slate-200 border border-white/10">
                   {activeEval.summarySentence}
                 </p>
 
-                <div className="mt-4 space-y-2.5">
+                <div className="mt-2.5 space-y-2">
                   {sources.map((src) => {
                     const Icon = src.icon;
                     const qty = allocation[src.key];
                     return (
                       <div
                         key={src.key}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[#0C1433] p-3.5"
+                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/12 bg-[#0C1433] px-3 py-2.5"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B2A5E] text-[#FFD23F]">
-                            <Icon className="h-5 w-5" aria-hidden="true" />
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1B2A5E] text-[#FFD23F]">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
                           </div>
                           <div>
-                            <p className="text-sm font-bold text-white">{src.label}</p>
-                            <p className="text-xs text-slate-400 font-mono-num">
-                              Biaya {src.cost}/unit · Daya saat {weather}:{' '}
+                            <p className="text-xs sm:text-sm font-bold text-white">{src.label}</p>
+                            <p className="text-[11px] text-slate-400 font-mono-num">
+                              Biaya {src.cost}/unit · Daya {weather}:{' '}
                               <strong className="text-[#2EE6A6]">{src.power}</strong>
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             aria-label={`Kurangi unit ${src.label}`}
                             onClick={() => updateSource(src.key, -1)}
                             disabled={qty <= 0}
-                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#14204A] text-lg font-bold text-white hover:bg-[#1B2A5E] disabled:opacity-40 cursor-pointer"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-[#14204A] text-base font-bold text-white hover:bg-[#1B2A5E] disabled:opacity-40 cursor-pointer"
                           >
                             −
                           </button>
-                          <span className="font-mono-num w-6 text-center text-base font-bold text-[#FFD23F]">
+                          <span className="font-mono-num w-6 text-center text-sm font-bold text-[#FFD23F]">
                             {qty}
                           </span>
                           <button
@@ -414,7 +414,7 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                             aria-label={`Tambah unit ${src.label}`}
                             onClick={() => updateSource(src.key, 1)}
                             disabled={qty >= 4}
-                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#14204A] text-lg font-bold text-white hover:bg-[#1B2A5E] disabled:opacity-40 cursor-pointer"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-[#14204A] text-base font-bold text-white hover:bg-[#1B2A5E] disabled:opacity-40 cursor-pointer"
                           >
                             +
                           </button>
@@ -425,19 +425,15 @@ export default function LabScreen({ consequences, onBackToMap }: LabScreenProps)
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-white/15 bg-[#14204A] p-5">
+              <div className="rounded-3xl border border-white/15 bg-[#14204A] p-4">
                 <div className="flex items-center gap-2">
-                  <Brain className="h-5 w-5 text-[#2EE6A6]" aria-hidden="true" />
-                  <h2 className="font-display text-xl text-white">
+                  <Brain className="h-4 w-4 text-[#2EE6A6]" aria-hidden="true" />
+                  <h2 className="font-display text-lg text-white">
                     Tanya Mentor Sains (Analisis Sistem)
                   </h2>
                 </div>
-                <p className="mt-1 text-xs text-slate-300">
-                  Punya pertanyaan sulit tentang kombinasi energi saat kemarau atau mendung? Tanyakan di
-                  sini!
-                </p>
 
-                <form onSubmit={handleAskMentor} className="mt-3 flex gap-2">
+                <form onSubmit={handleAskMentor} className="mt-2.5 flex gap-2">
                   <label htmlFor="mentor-question" className="sr-only">
                     Pertanyaan untuk Mentor Sains
                   </label>

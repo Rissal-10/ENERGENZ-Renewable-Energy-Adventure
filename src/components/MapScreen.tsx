@@ -71,6 +71,7 @@ export default function MapScreen({
 }: MapScreenProps) {
   const graphicsMode = useContext(GraphicsModeContext);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [mapView, setMapView] = useState<'map' | 'list'>('map');
 
   // Direct DOM refs so 3D camera projection updates pins & SVG lines at 60fps without React re-renders
   const pinRefs = useRef<Partial<Record<MissionId, HTMLButtonElement | null>>>({});
@@ -148,41 +149,73 @@ export default function MapScreen({
   };
 
   return (
-    <main id="map" className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 lg:py-7">
-      {/* Topbar: no personal student data exposed on main game screen */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <main id="map" className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between px-4 py-3 sm:px-6 lg:py-4">
+      {/* Topbar: view switcher eliminates vertical scrolling */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="ch-title">
-          <small className="block text-xs font-semibold uppercase tracking-wider text-[#2EE6A6]">
-            Peta Ekspedisi · Pulau ENERGENZ
+          <small className="block text-[11px] font-semibold uppercase tracking-wider text-[#2EE6A6]">
+            Peta Ekspedisi · Pulau ENERGENZ · Pulau Terang{' '}
+            <span className="font-mono-num text-[#FFD23F]">{completedCount}/6</span>
           </small>
-          <h1 className="font-display mt-0.5 text-3xl sm:text-4xl text-[#FFD23F]">Pilih misimu</h1>
+          <h1 className="font-display text-2xl sm:text-3xl text-[#FFD23F] leading-tight">
+            Pilih misimu
+          </h1>
         </div>
 
-        <p className="text-xs sm:text-sm font-semibold text-slate-300">
-          Pulau Terang:{' '}
-          <span className="font-mono-num text-[#2EE6A6] font-bold">{completedCount}/6</span>
-        </p>
+        <div
+          role="tablist"
+          aria-label="Tampilan peta ekspedisi"
+          className="flex items-center gap-1 rounded-2xl border border-white/15 bg-[#14204A] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mapView === 'map'}
+            onClick={() => setMapView('map')}
+            className={`chip-btn rounded-xl border px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+              mapView === 'map'
+                ? 'on'
+                : 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            Peta 3D
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mapView === 'list'}
+            onClick={() => setMapView('list')}
+            className={`chip-btn rounded-xl border px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+              mapView === 'list'
+                ? 'on'
+                : 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            Daftar 6 Misi
+          </button>
+        </div>
       </div>
 
-      {/* Interactive 3D Island Map with 6 sequential non-crossing connected nodes */}
-      <section
-        id="mapWrap"
-        aria-label="Peta 3D Pulau ENERGENZ dengan 6 lokasi misi berurutan"
-        className="island-wrap relative mt-5 overflow-hidden rounded-3xl border border-white/15 bg-[#111B44] shadow-2xl"
-      >
-        <EnergenzScene3D
-          preset="map"
-          completedCount={completedCount}
-          boulderCleared={Boolean(gameState.missionResults[1]?.completed)}
-          solarDust={gameState.missionResults[2]?.completed ? 4 : 55}
-          solarShade={gameState.missionResults[2]?.completed ? 5 : 55}
-          windAtOpenHill={Boolean(gameState.missionResults[3]?.completed)}
-          biogasVolume={gameState.missionResults[4]?.completed ? 85 : 30}
-          biogasLeaky={!gameState.missionResults[4]?.completed}
-          puskesmasLit={Boolean(gameState.missionResults[5]?.completed)}
-          onProjectMapMarkers={applyMarkerPositions}
-          className="h-[340px] sm:h-[420px] lg:h-[450px] w-full rounded-none border-0"
-        />
+      {/* VIEW 1: Interactive 3D Island Map with 6 sequential connected nodes */}
+      {mapView === 'map' && (
+        <section
+          id="mapWrap"
+          aria-label="Peta 3D Pulau ENERGENZ dengan 6 lokasi misi berurutan"
+          className="island-wrap relative mt-3 overflow-hidden rounded-3xl border border-white/15 bg-[#111B44] shadow-2xl"
+        >
+          <EnergenzScene3D
+            preset="map"
+            completedCount={completedCount}
+            boulderCleared={Boolean(gameState.missionResults[1]?.completed)}
+            solarDust={gameState.missionResults[2]?.completed ? 4 : 55}
+            solarShade={gameState.missionResults[2]?.completed ? 5 : 55}
+            windAtOpenHill={Boolean(gameState.missionResults[3]?.completed)}
+            biogasVolume={gameState.missionResults[4]?.completed ? 85 : 30}
+            biogasLeaky={!gameState.missionResults[4]?.completed}
+            puskesmasLit={Boolean(gameState.missionResults[5]?.completed)}
+            onProjectMapMarkers={applyMarkerPositions}
+            className="h-[340px] sm:h-[410px] lg:h-[465px] w-full rounded-none border-0"
+          />
 
         {/* 3D-Tracked Sequential Route Lines (1->2->3->4->5->6) + Vertical Leader Stems & Ground Dots */}
         <svg
@@ -334,217 +367,196 @@ export default function MapScreen({
             );
           })}
         </div>
-      </section>
-
-      {/* 6 Mission Chapter Cards Grid (#mapGrid) */}
-      <section id="mapGrid" className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        {MISSIONS.map((mission) => {
-          const unlocked = isMissionUnlocked(mission.id);
-          const result = gameState.missionResults[mission.id];
-          const done = Boolean(result?.completed);
-          const Icon = MISSION_ICONS[mission.id];
-
-          return (
-            <div
-              key={mission.id}
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${
-                done
-                  ? 'border-[#2EE6A6]/50 bg-[#14204A]'
-                  : unlocked
-                    ? 'border-[#FFD23F]/65 bg-[#1B2A5E]'
-                    : 'border-white/10 bg-[#121C40]/80 opacity-85'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div
-                  className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                    done
-                      ? 'bg-[#2EE6A6]/20 text-[#2EE6A6]'
-                      : unlocked
-                        ? 'bg-[#FFD23F]/20 text-[#FFD23F]'
-                        : 'bg-slate-700/60 text-slate-400'
-                  }`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                    <span className="text-slate-300">
-                      Chapter {mission.id} · {mission.locationName}
-                    </span>
-                    <span aria-hidden="true" className="text-white/25">
-                      /
-                    </span>
-                    {done ? (
-                      <span className="inline-flex items-center gap-1 text-[#2EE6A6]">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Selesai (+{result?.xpEarned} XP)
-                      </span>
-                    ) : unlocked ? (
-                      <span className="inline-flex items-center gap-1 text-[#FFD23F]">
-                        <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                        Terbuka
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-slate-400">
-                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                        Terkunci
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="mt-1 text-sm sm:text-base font-bold text-white leading-snug">
-                    {mission.title}
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                    {mission.shortGoal}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-3.5 flex justify-end">
-                <button
-                  type="button"
-                  disabled={!unlocked}
-                  onClick={() => onSelectMission(mission.id)}
-                  className={`min-h-[40px] rounded-xl px-4 py-2 text-xs sm:text-sm font-bold whitespace-nowrap ${
-                    done
-                      ? 'btn-secondary-white cursor-pointer'
-                      : unlocked
-                        ? 'btn-primary-yellow cursor-pointer'
-                        : 'btn-locked'
-                  }`}
-                >
-                  {done ? 'Main Ulang' : unlocked ? 'Buka Misi' : 'Terkunci'}
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Connected Village Impact Trail */}
-      {consequences.impactTrail.length > 0 && (
-        <section className="mt-5 rounded-2xl border border-white/15 bg-[#14204A] p-4 sm:p-5">
-          <h2 className="font-display text-xl text-[#FFD23F]">
-            Dampak Keputusan di Pulau yang Terhubung
-          </h2>
-          <ul className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            {consequences.impactTrail.map((item) => (
-              <li
-                key={item.sourceMission}
-                className="rounded-xl bg-[#0C1433]/85 px-4 py-3 text-xs sm:text-sm leading-relaxed text-slate-200 border border-white/10"
-              >
-                {item.text}
-              </li>
-            ))}
-          </ul>
         </section>
       )}
 
-      {/* Lab & Post-Test Grid (#labGrid) */}
-      <section id="labGrid" className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      {/* VIEW 2: Compact 6 Mission Chapter Cards Grid (#mapGrid) */}
+      {mapView === 'list' && (
+        <div className="mt-3 space-y-3">
+          <section id="mapGrid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {MISSIONS.map((mission) => {
+              const unlocked = isMissionUnlocked(mission.id);
+              const result = gameState.missionResults[mission.id];
+              const done = Boolean(result?.completed);
+              const Icon = MISSION_ICONS[mission.id];
+
+              return (
+                <div
+                  key={mission.id}
+                  className={`flex flex-col justify-between rounded-2xl border p-3.5 transition-colors ${
+                    done
+                      ? 'border-[#2EE6A6]/50 bg-[#14204A]'
+                      : unlocked
+                        ? 'border-[#FFD23F]/65 bg-[#1B2A5E]'
+                        : 'border-white/10 bg-[#121C40]'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                        done
+                          ? 'bg-[#2EE6A6]/20 text-[#2EE6A6]'
+                          : unlocked
+                            ? 'bg-[#FFD23F]/20 text-[#FFD23F]'
+                            : 'bg-slate-700/60 text-slate-400'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
+                        <span className="text-slate-300">
+                          Misi {mission.id} · {mission.locationName}
+                        </span>
+                        <span aria-hidden="true" className="text-white/25">
+                          /
+                        </span>
+                        {done ? (
+                          <span className="inline-flex items-center gap-0.5 text-[#2EE6A6]">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            +{result?.xpEarned} XP
+                          </span>
+                        ) : unlocked ? (
+                          <span className="inline-flex items-center gap-0.5 text-[#FFD23F]">
+                            <Compass className="h-3 w-3" aria-hidden="true" />
+                            Terbuka
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 text-slate-400">
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                            Terkunci
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="mt-0.5 text-sm font-bold text-white leading-snug">
+                        {mission.title}
+                      </h2>
+                      <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-300">
+                        {mission.shortGoal}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => onSelectMission(mission.id)}
+                      className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap ${
+                        done
+                          ? 'btn-secondary-white cursor-pointer'
+                          : unlocked
+                            ? 'btn-primary-yellow cursor-pointer'
+                            : 'btn-locked'
+                      }`}
+                    >
+                      {done ? 'Main Ulang' : unlocked ? 'Buka Misi' : 'Terkunci'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          {consequences.impactTrail.length > 0 && (
+            <section className="rounded-2xl border border-white/15 bg-[#14204A] px-4 py-2.5">
+              <p className="text-xs font-bold text-[#FFD23F]">
+                Dampak Terhubung:{' '}
+                <span className="font-normal text-slate-200">
+                  {consequences.impactTrail.map((i) => i.text).join(' • ')}
+                </span>
+              </p>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Compact Single-Row Action Dock (#labGrid + Reset) — always visible without scrolling */}
+      <section
+        id="labGrid"
+        className="mt-3 grid grid-cols-1 items-center gap-2.5 sm:grid-cols-12"
+      >
         <div
-          className={`flex flex-col justify-between rounded-2xl border p-4 sm:p-5 ${
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 sm:col-span-5 ${
             allMissionsDone
               ? 'border-[#2EE6A6]/60 bg-[#14204A]'
-              : 'border-white/10 bg-[#121C40]/80 opacity-80'
+              : 'border-white/10 bg-[#121C40]/85 opacity-85'
           }`}
         >
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#2EE6A6]">
-              Laboratorium Sistem Energi
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2EE6A6]">
+              Laboratorium Energi
             </p>
-            <h2 className="font-display mt-1 text-2xl text-white">ENERGENZ LAB</h2>
-            <p className="mt-1 text-xs sm:text-sm text-slate-300">
-              {allMissionsDone
-                ? 'Bongkar komponen alat, coba rumus fisika sederhana, dan jalankan simulasi bebas sistem energi!'
-                : 'Selesaikan semua 6 misi di atas untuk membuka laboratorium bongkar komponen & simulasi bebas.'}
-            </p>
+            <h2 className="font-display text-lg text-white leading-tight">ENERGENZ LAB</h2>
           </div>
-          <div className="mt-4">
+          <button
+            type="button"
+            disabled={!allMissionsDone}
+            onClick={onOpenLab}
+            className={`font-display inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-1.5 text-sm ${
+              allMissionsDone ? 'btn-mint cursor-pointer' : 'btn-locked'
+            }`}
+          >
+            {allMissionsDone ? (
+              <FlaskConical className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{allMissionsDone ? 'Buka LAB' : 'Terkunci'}</span>
+          </button>
+        </div>
+
+        <div
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 sm:col-span-5 ${
+            allMissionsDone
+              ? 'border-[#FFD23F]/60 bg-[#14204A]'
+              : 'border-white/10 bg-[#121C40]/85 opacity-85'
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#FFD23F]">
+              Evaluasi Akhir
+            </p>
+            <h2 className="font-display text-lg text-white leading-tight">
+              {gameState.postTest ? 'Hasil Akhir' : 'Post-Test'}
+            </h2>
+          </div>
+          {!gameState.postTest ? (
             <button
               type="button"
               disabled={!allMissionsDone}
-              onClick={onOpenLab}
-              className={`font-display inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-5 py-2.5 text-base ${
-                allMissionsDone ? 'btn-mint cursor-pointer' : 'btn-locked'
+              onClick={onOpenPostTest}
+              className={`font-display inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-1.5 text-sm ${
+                allMissionsDone ? 'btn-primary-yellow cursor-pointer' : 'btn-locked'
               }`}
             >
-              {allMissionsDone ? (
-                <FlaskConical className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Lock className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{allMissionsDone ? 'Buka ENERGENZ LAB' : 'ENERGENZ LAB (terkunci)'}</span>
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              <span>{allMissionsDone ? 'Kerjakan' : 'Terkunci'}</span>
             </button>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenResults}
+              className="btn-primary-yellow font-display inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-1.5 text-sm cursor-pointer"
+            >
+              <Award className="h-4 w-4" aria-hidden="true" />
+              <span>Lihat Hasil</span>
+            </button>
+          )}
         </div>
 
-        <div
-          className={`flex flex-col justify-between rounded-2xl border p-4 sm:p-5 ${
-            allMissionsDone
-              ? 'border-[#FFD23F]/60 bg-[#14204A]'
-              : 'border-white/10 bg-[#121C40]/80 opacity-80'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#FFD23F]">
-              Evaluasi Akhir
-            </p>
-            <h2 className="font-display mt-1 text-2xl text-white">
-              {gameState.postTest ? 'Hasil Akhir Ekspedisi' : 'Post-Test Pemahaman'}
-            </h2>
-            <p className="mt-1 text-xs sm:text-sm text-slate-300">
-              {!allMissionsDone
-                ? 'Terbuka setelah kamu menyelesaikan keenam misi pulau untuk membandingkan skor Pre-Test & Post-Test.'
-                : gameState.postTest
-                  ? 'Kamu sudah menyelesaikan Post-Test. Lihat perbandingan Pre-Test vs Post-Test dan ringkasan belajarmu.'
-                  : 'Kerjakan 10 soal Post-Test untuk melihat perkembangan pemahamanmu setelah menyelesaikan 6 misi!'}
-            </p>
-          </div>
-          <div className="mt-4">
-            {!gameState.postTest ? (
-              <button
-                type="button"
-                disabled={!allMissionsDone}
-                onClick={onOpenPostTest}
-                className={`font-display inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-5 py-2.5 text-base ${
-                  allMissionsDone ? 'btn-primary-yellow cursor-pointer' : 'btn-locked'
-                }`}
-              >
-                <ClipboardList className="h-5 w-5" aria-hidden="true" />
-                <span>{allMissionsDone ? 'Kerjakan Post-Test' : 'Post-Test (terkunci)'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenResults}
-                className="btn-primary-yellow font-display inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-5 py-2.5 text-base cursor-pointer"
-              >
-                <Award className="h-5 w-5" aria-hidden="true" />
-                <span>Lihat Hasil Akhir</span>
-              </button>
-            )}
-          </div>
+        <div className="flex items-center justify-center sm:col-span-2 sm:justify-end">
+          <button
+            type="button"
+            id="resetBtn"
+            onClick={() => setConfirmReset(true)}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-[#14204A]/80 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-rose-950/60 hover:text-rose-100 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Mulai Ulang</span>
+          </button>
         </div>
       </section>
-
-      {/* Bottom "Mulai dari awal" with confirmation */}
-      <div className="linkrow mt-6 flex justify-center">
-        <button
-          type="button"
-          id="resetBtn"
-          onClick={() => setConfirmReset(true)}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-slate-300 hover:bg-rose-950/60 hover:text-rose-100 transition-colors cursor-pointer"
-        >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          <span>Mulai dari awal</span>
-        </button>
-      </div>
-
-      <p className="mt-3 text-center text-xs sm:text-sm text-slate-400">
-        Selesaikan urutan misi 1 sampai 6. Chapter berikutnya terbuka setelah yang sebelumnya selesai.
-      </p>
 
       {/* Confirmation Modal for Resetting Shared Device */}
       {confirmReset && (

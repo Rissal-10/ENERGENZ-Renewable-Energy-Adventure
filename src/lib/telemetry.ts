@@ -440,17 +440,48 @@ export function buildTestTelemetry(
   };
 }
 
-async function postTelemetryPayload(webhookUrl: string, payload: TelemetryPayload): Promise<boolean> {
+async function postTelemetryPayload(
+  webhookUrl: string,
+  payload: TelemetryPayload | { kind: 'ping' },
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const res = await fetch('/api/sheets-proxy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ webhookUrl, payload }),
     });
-    return res.ok;
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (res.ok && data.ok) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error: data.error || `Gagal mengirim data (HTTP ${res.status}).`,
+    };
   } catch {
-    return false;
+    return { ok: false, error: 'Tidak dapat menghubungi server lokal / koneksi terputus.' };
   }
+}
+
+export async function testSheetsWebhook(
+  webhookUrl: string,
+): Promise<{ ok: boolean; message: string }> {
+  const clean = webhookUrl.trim();
+  if (!clean) {
+    return { ok: false, message: 'Masukkan URL Web App Google Apps Script terlebih dahulu.' };
+  }
+  const result = await postTelemetryPayload(clean, { kind: 'ping' });
+  if (result.ok) {
+    return {
+      ok: true,
+      message:
+        'Koneksi berhasil! Google Apps Script aktif dan siap menerima data Pre-Test, Misi, & Post-Test.',
+    };
+  }
+  return {
+    ok: false,
+    message: result.error || 'Koneksi ke Google Apps Script gagal.',
+  };
 }
 
 /**
@@ -483,6 +514,7 @@ export async function enqueueAndSendTelemetry(
 export async function flushTelemetryQueue(): Promise<{
   delivered: number;
   pendingCount: number;
+  lastError?: string;
 }> {
   const webhookUrl = getSheetsWebhookUrl();
   const queue = getQueuedPayloads();
@@ -493,20 +525,52 @@ export async function flushTelemetryQueue(): Promise<{
   const sentIds = getSentIds();
   const remaining: TelemetryPayload[] = [];
   let delivered = 0;
+  let lastError: string | undefined;
 
   for (const item of queue) {
     if (sentIds.has(item.eventId)) {
       continue;
     }
-    const ok = await postTelemetryPayload(webhookUrl, item);
-    if (ok) {
+    const res = await postTelemetryPayload(webhookUrl, item);
+    if (res.ok) {
       markEventSent(item.eventId);
       delivered += 1;
     } else {
+      lastError = res.error;
       remaining.push(item);
     }
   }
 
   saveQueue(remaining);
-  return { delivered, pendingCount: remaining.length };
+  return { delivered, pendingCount: remaining.length, lastError };
+}
+
+/**
+ * Re-queues all locally archived mission/test payloads (safely deduplicated by eventId on Google Sheets)
+ * and attempts immediate delivery. Useful after fixing Apps Script deployment permissions.
+ */
+export async function resyncArchivedToSheets(): Promise<{
+  delivered: number;
+  pendingCount: number;
+  lastError?: string;
+}> {
+  const archived = getArchivedPayloads();
+  if (archived.length === 0) {
+    return { delivered: 0, pendingCount: getQueuedPayloads().length };
+  }
+  try {
+    localStorage.removeItem(SENT_IDS_KEY);
+  } catch {
+    // ignore
+  }
+  const queue = getQueuedPayloads();
+  const seen = new Set(queue.map((q) => q.eventId));
+  for (const rec of archived) {
+    if (!seen.has(rec.eventId)) {
+      queue.push(rec);
+      seen.add(rec.eventId);
+    }
+  }
+  saveQueue(queue);
+  return flushTelemetryQueue();
 }

@@ -30,8 +30,8 @@ export default function AppHeader({
   onOpenTeacherModal,
 }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#0C1433]/88 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-1 px-2 py-2.5 sm:gap-4 sm:px-6 sm:py-3.5">
+    <header className="fixed inset-x-0 top-0 z-30 h-[52px] sm:h-[64px] bg-[#0C1433]/88 backdrop-blur-sm">
+      <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-1 border-[#0384f3] px-2 sm:gap-4 sm:px-6">
         {/* Left: Clean ENERGENZ brand button matching original #navHome */}
         <button
           type="button"

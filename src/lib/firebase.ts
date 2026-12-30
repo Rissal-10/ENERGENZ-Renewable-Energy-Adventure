@@ -2,8 +2,10 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithPopup,
   signOut,
+  type Unsubscribe,
   type User,
 } from 'firebase/auth';
 import {
@@ -16,10 +18,28 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { GameState, MissionResult, TestSubmission } from '../types/game';
 
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/spreadsheets.readonly',
+] as const;
+
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : null;
 export const auth = getAuth(app);
+
 const googleProvider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) {
+  googleProvider.addScope(scope);
+}
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// In-memory OAuth access token cache only (never stored in localStorage/sessionStorage)
+let isSigningIn = false;
+let cachedAccessToken: string | null = null;
 
 export enum OperationType {
   CREATE = 'create',
@@ -75,7 +95,7 @@ export function handleFirestoreError(
 
 let connectionChecked = false;
 export async function testFirestoreConnection(): Promise<void> {
-  if (connectionChecked) return;
+  if (connectionChecked || !db) return;
   connectionChecked = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -86,12 +106,50 @@ export async function testFirestoreConnection(): Promise<void> {
   }
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+export function initWorkspaceAuth(
+  onAuthSuccess?: (user: User, accessToken: string) => void,
+  onAuthFailure?: (firebaseUser: User | null) => void,
+): Unsubscribe {
+  return onAuthStateChanged(auth, (user) => {
+    if (user) {
+      if (cachedAccessToken) {
+        onAuthSuccess?.(user, cachedAccessToken);
+      } else if (!isSigningIn) {
+        cachedAccessToken = null;
+        onAuthFailure?.(user);
+      }
+    } else {
+      cachedAccessToken = null;
+      onAuthFailure?.(null);
+    }
+  });
+}
+
+export async function signInWithGoogle(): Promise<{ user: User; accessToken: string }> {
+  try {
+    isSigningIn = true;
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Token akses Google Sheets tidak ditemukan. Coba masuk kembali.');
+    }
+    cachedAccessToken = credential.accessToken;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export function getWorkspaceAccessToken(): string | null {
+  return cachedAccessToken;
+}
+
+export function clearWorkspaceAccessToken(): void {
+  cachedAccessToken = null;
 }
 
 export async function signOutGoogle(): Promise<void> {
+  cachedAccessToken = null;
   await signOut(auth);
 }
 
@@ -101,7 +159,7 @@ function sanitizeId(raw: string): string {
 
 export async function syncSessionToFirestore(state: GameState): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified || !state.player) return;
+  if (!db || !user || !user.emailVerified || !state.player) return;
 
   const sessionId = sanitizeId(state.player.sessionId);
   const path = `users/${user.uid}/sessions/${sessionId}`;
@@ -145,7 +203,7 @@ export async function syncMissionToFirestore(
   result: MissionResult,
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) return;
+  if (!db || !user || !user.emailVerified) return;
 
   const sessionId = sanitizeId(sessionIdRaw);
   const missionKey = `m${result.missionId}`;
@@ -176,7 +234,7 @@ export async function syncTestToFirestore(
   orderedAnswers: string[],
 ): Promise<void> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) return;
+  if (!db || !user || !user.emailVerified) return;
 
   const sessionId = sanitizeId(sessionIdRaw);
   const testKey = submission.testType;

@@ -50,10 +50,10 @@ export default function MissionScreen({
 }: MissionScreenProps) {
   const mission = useMemo(() => getMissionById(missionId), [missionId]);
   const startTimeRef = useRef<number>(Date.now());
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const [phase, setPhase] = useState<MissionPhase>('story');
   const [dialogueIdx, setDialogueIdx] = useState(0);
+  const [activeFeedIdx, setActiveFeedIdx] = useState(0);
 
   // Mission 1 interactive boulder challenge
   const [boulderCleared, setBoulderCleared] = useState(!mission.hasBoulderChallenge);
@@ -167,9 +167,29 @@ export default function MissionScreen({
     simAttempts,
   ]);
 
+  const feedItems = useMemo(() => {
+    const dlgEntries = seenDialogues.map((line) => ({
+      speaker: line.speaker,
+      role: line.role,
+      text: line.text,
+      accent: 'dialogue' as const,
+      isTermRich: true,
+    }));
+    const msEntries = milestoneLogs.map((m) => ({
+      speaker: m.speaker,
+      role: m.role,
+      text: m.text,
+      accent: m.accent ?? ('mint' as const),
+      isTermRich: false,
+    }));
+    return [...dlgEntries, ...msEntries];
+  }, [seenDialogues, milestoneLogs]);
+
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [dialogueIdx, phase, boulderCleared]);
+    setActiveFeedIdx(Math.max(0, feedItems.length - 1));
+  }, [feedItems.length]);
+
+  const activeFeedItem = feedItems[Math.min(activeFeedIdx, feedItems.length - 1)] ?? feedItems[0];
 
   const handleFinishMission = () => {
     soundEngine.playSuccess();
@@ -199,9 +219,9 @@ export default function MissionScreen({
   };
 
   return (
-    <main id="game" className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6">
+    <main id="game" className="mx-auto w-full max-w-6xl flex-1 px-4 py-3 sm:px-6">
       {/* Topbar matching original #game .topbar (#backMap + #chTitle) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           type="button"
           id="backMap"
@@ -209,24 +229,26 @@ export default function MissionScreen({
             soundEngine.playClick();
             onBackToMap();
           }}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Peta</span>
         </button>
 
         <div id="chTitle" className="ch-title text-right">
-          <small className="block text-xs font-semibold text-[#2EE6A6]">
+          <small className="block text-[11px] font-semibold text-[#2EE6A6]">
             Chapter {missionId} · {mission.energyType} · Tahap {phaseIndex + 1}/{PHASES.length}
           </small>
-          <h1 className="font-display text-xl sm:text-2xl text-[#FFD23F]">{mission.title}</h1>
+          <h1 className="font-display text-lg sm:text-2xl text-[#FFD23F] leading-tight">
+            {mission.title}
+          </h1>
         </div>
       </div>
 
       {/* Progress Bar (.prog > #progBar) */}
-      <div className="prog mt-3">
+      <div className="prog mt-2">
         <div
-          className="h-2.5 w-full overflow-hidden rounded-full bg-[#14204A]"
+          className="h-2 w-full overflow-hidden rounded-full bg-[#14204A]"
           role="progressbar"
           aria-valuenow={progressPct}
           aria-valuemin={0}
@@ -238,7 +260,7 @@ export default function MissionScreen({
             style={{ width: `${progressPct}%` }}
           />
         </div>
-        <div className="mt-1.5 flex justify-between text-[11px] font-medium text-slate-400">
+        <div className="mt-1 flex justify-between text-[11px] font-medium text-slate-400">
           {PHASES.map((p, i) => (
             <span
               key={p.id}
@@ -256,8 +278,8 @@ export default function MissionScreen({
         </div>
       </div>
 
-      {/* Original 2-column .stage: Left = Live 3D #scene, Right = Always-visible scrollable .chat #log */}
-      <div className="stage mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* 2-column .stage: Left = Live 3D #scene, Right = Paginated zero-scroll .chat #log */}
+      <div className="stage mt-3 grid grid-cols-1 gap-3.5 lg:grid-cols-12">
         <section id="scene" className="scene lg:col-span-7">
           <EnergenzScene3D
             preset={cameraPreset}
@@ -279,99 +301,115 @@ export default function MissionScreen({
             biogasLightLevel={liveVisuals.biogasLightLevel}
             weather={liveVisuals.weather}
             puskesmasLit={liveVisuals.puskesmasLit}
-            className="h-[260px] sm:h-[320px] lg:h-[350px] w-full shadow-2xl"
+            className="h-[235px] sm:h-[270px] lg:h-[295px] w-full shadow-2xl"
           />
         </section>
 
-        {/* Live Scrollable Story & Character Chat Log (.chat #log) */}
+        {/* Zero-Scroll Story & Character Dialogue Card (.chat #log) */}
         <section
           id="log"
           aria-label="Log cerita dan dialog misi"
-          className="chat flex h-[260px] sm:h-[320px] lg:h-[350px] flex-col rounded-2xl border border-white/15 bg-[#14204A]/95 p-4 shadow-xl lg:col-span-5"
+          className="chat flex h-[235px] sm:h-[270px] lg:h-[295px] flex-col justify-between rounded-2xl border border-white/15 bg-[#14204A]/95 p-3.5 shadow-xl lg:col-span-5"
         >
-          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#FFD23F]">
-              <MessageSquare className="h-4 w-4" aria-hidden="true" />
-              <span>Cerita &amp; Dialog · {mission.locationName}</span>
-            </span>
-            <span className="font-mono-num text-[11px] text-[#2EE6A6]">
-              {seenDialogues.length + milestoneLogs.length} pesan
-            </span>
-          </div>
-
-          <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-1">
-            {/* Problem Context Banner */}
-            <div className="rounded-xl border border-white/10 bg-[#0C1433]/90 p-3 text-xs leading-relaxed text-slate-200">
-              <span className="block font-bold text-[#2EE6A6]">Situasi Lapangan</span>
-              <p className="mt-0.5">
-                <TermText text={mission.problemHeadline} onOpenTerm={onOpenTerm} />
-              </p>
+          <div>
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FFD23F]">
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cerita · {mission.locationName}</span>
+              </span>
+              <span className="font-mono-num text-[11px] text-[#2EE6A6]">
+                {Math.min(activeFeedIdx + 1, feedItems.length)} / {feedItems.length}
+              </span>
             </div>
 
-            {/* Connected Village Consequence Alert */}
-            {incomingNote && (
-              <div className="rounded-xl border border-[#2EE6A6]/35 bg-[#2EE6A6]/10 p-3 text-xs leading-relaxed text-slate-100">
-                <span className="block font-bold text-[#2EE6A6]">Dampak Misi Sebelumnya</span>
-                <p className="mt-0.5">{incomingNote}</p>
-              </div>
-            )}
+            {/* Compact Problem Context Banner */}
+            <div className="mt-2.5 rounded-xl border border-white/10 bg-[#0C1433]/90 px-3 py-2 text-[11px] leading-snug text-slate-200">
+              <span className="font-bold text-[#2EE6A6]">Situasi: </span>
+              <TermText text={mission.problemHeadline} onOpenTerm={onOpenTerm} />
+              {incomingNote && (
+                <p className="mt-1 text-[11px] text-[#FFD23F]/95">
+                  <strong>Dampak sebelumnya:</strong> {incomingNote}
+                </p>
+              )}
+            </div>
+          </div>
 
-            {/* Accumulated Short Character Dialogue Bubbles */}
-            {seenDialogues.map((line, i) => {
-              const isLatest = phase === 'story' && i === dialogueIdx;
-              return (
-                <div
-                  key={`dlg-${i}`}
-                  className={`rounded-2xl border p-3 transition-colors ${
-                    isLatest
-                      ? 'border-[#FFD23F]/65 bg-[#0C1433] shadow-md'
-                      : 'border-white/10 bg-[#0C1433]/70'
+          {/* Active Dialogue / Milestone Bubble */}
+          {activeFeedItem && (
+            <div
+              className={`my-2 flex-1 flex flex-col justify-center rounded-2xl border px-3.5 py-2.5 ${
+                activeFeedItem.accent === 'mint'
+                  ? 'border-[#2EE6A6]/50 bg-[#2EE6A6]/12 text-slate-100'
+                  : activeFeedItem.accent === 'yellow'
+                    ? 'border-[#FFD23F]/50 bg-[#FFD23F]/10 text-slate-100'
+                    : 'border-[#FFD23F]/65 bg-[#0C1433] shadow-md'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span
+                  className={`font-bold ${
+                    activeFeedItem.accent === 'mint' ? 'text-[#2EE6A6]' : 'text-[#FFD23F]'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-[#FFD23F]">{line.speaker}</span>
-                    <span className="text-slate-400">{line.role}</span>
-                  </div>
-                  <p className="mt-1 text-xs sm:text-sm leading-relaxed text-white">
-                    &ldquo;<TermText text={line.text} onOpenTerm={onOpenTerm} />&rdquo;
-                  </p>
-                </div>
-              );
-            })}
-
-            {/* Live Progress Milestones */}
-            {milestoneLogs.map((entry, idx) => (
-              <div
-                key={`ms-${idx}`}
-                className={`rounded-2xl border p-3 text-xs leading-relaxed ${
-                  entry.accent === 'mint'
-                    ? 'border-[#2EE6A6]/45 bg-[#2EE6A6]/12 text-slate-100'
-                    : 'border-[#FFD23F]/45 bg-[#FFD23F]/10 text-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between text-[11px]">
-                  <span
-                    className={`font-bold ${
-                      entry.accent === 'mint' ? 'text-[#2EE6A6]' : 'text-[#FFD23F]'
-                    }`}
-                  >
-                    {entry.speaker}
-                  </span>
-                  <span className="text-slate-300">{entry.role}</span>
-                </div>
-                <p className="mt-1">{entry.text}</p>
+                  {activeFeedItem.speaker}
+                </span>
+                <span className="text-slate-400">{activeFeedItem.role}</span>
               </div>
-            ))}
+              <p className="mt-1 text-xs sm:text-sm leading-relaxed text-white">
+                {activeFeedItem.isTermRich ? (
+                  <>
+                    &ldquo;
+                    <TermText text={activeFeedItem.text} onOpenTerm={onOpenTerm} />
+                    &rdquo;
+                  </>
+                ) : (
+                  activeFeedItem.text
+                )}
+              </p>
+            </div>
+          )}
 
-            <div ref={chatEndRef} />
+          {/* Zero-scroll Prev / Next Message Stepper */}
+          <div className="flex items-center justify-between border-t border-white/10 pt-2">
+            <button
+              type="button"
+              disabled={activeFeedIdx <= 0}
+              onClick={() => setActiveFeedIdx((i) => Math.max(0, i - 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0C1433] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-[#FFD23F] disabled:opacity-40 cursor-pointer"
+            >
+              <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+              <span>Sebelumnya</span>
+            </button>
+            <div className="flex items-center gap-1">
+              {feedItems.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveFeedIdx(idx)}
+                  aria-label={`Lihat pesan ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    idx === activeFeedIdx ? 'w-5 bg-[#FFD23F]' : 'w-2 bg-white/25 hover:bg-white/45'
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={activeFeedIdx >= feedItems.length - 1}
+              onClick={() => setActiveFeedIdx((i) => Math.min(feedItems.length - 1, i + 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0C1433] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-[#FFD23F] disabled:opacity-40 cursor-pointer"
+            >
+              <span>Berikutnya</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </button>
           </div>
         </section>
       </div>
 
-      {/* Original full-width .act interactive workspace below .stage */}
+      {/* Interactive workspace below .stage */}
       <section
         id="act"
-        className="act mt-4 rounded-3xl border border-white/15 bg-[#14204A] p-5 sm:p-6 shadow-2xl"
+        className="act mt-3 rounded-3xl border border-white/15 bg-[#14204A] p-4 sm:p-5 shadow-2xl"
       >
         {/* PHASE 1: STORY & FIRST CHALLENGE */}
         {phase === 'story' && (

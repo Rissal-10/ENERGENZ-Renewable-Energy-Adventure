@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { type User } from 'firebase/auth';
 import { getMissionById } from './data/missions';
 import { computeVillageConsequences } from './game/simulation';
 import { soundEngine } from './lib/audio';
 import {
-  auth,
+  clearWorkspaceAccessToken,
+  initWorkspaceAuth,
   signInWithGoogle,
   signOutGoogle,
   syncMissionToFirestore,
@@ -68,8 +69,12 @@ export default function App() {
   const [showTeacherModal, setShowTeacherModal] = useState(false);
   const [showEditIdentity, setShowEditIdentity] = useState(false);
 
-  // Optional Firebase user for private cloud sync
+  // Google Workspace OAuth & optional Firebase Auth state (access token kept in memory only)
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [workspaceToken, setWorkspaceToken] = useState<string | null>(null);
+  const [isCheckingWorkspaceAuth, setIsCheckingWorkspaceAuth] = useState(true);
+  const [isWorkspaceSigningIn, setIsWorkspaceSigningIn] = useState(false);
+  const [workspaceAuthNotice, setWorkspaceAuthNotice] = useState<string | null>(null);
 
   const completedCount = useMemo(
     () =>
@@ -96,12 +101,21 @@ export default function App() {
       screen === 'home' ? 'title' : screen === 'results' ? 'gameover' : 'playing';
   }, [screen]);
 
-  // Startup: probe Firestore, subscribe to auth, flush offline Google Sheets queue
+  // Startup: probe Firestore, subscribe to Workspace/Firebase auth, flush offline webhook queue
   useEffect(() => {
     testFirestoreConnection();
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-    });
+    const unsub = initWorkspaceAuth(
+      (signedInUser, accessToken) => {
+        setFirebaseUser(signedInUser);
+        setWorkspaceToken(accessToken);
+        setIsCheckingWorkspaceAuth(false);
+      },
+      (existingUser) => {
+        setFirebaseUser(existingUser);
+        setWorkspaceToken(null);
+        setIsCheckingWorkspaceAuth(false);
+      },
+    );
     flushTelemetryQueue();
     const onOnline = () => {
       flushTelemetryQueue();
@@ -372,7 +386,7 @@ export default function App() {
 
   return (
     <GraphicsModeContext.Provider value={gameState.graphicsMode}>
-      <div className="energenz-bg flex min-h-screen flex-col text-slate-100">
+      <div className="energenz-bg flex min-h-screen flex-col pt-[52px] sm:pt-[64px] text-slate-100">
         <AppHeader
           xp={gameState.xp}
           notebookCount={gameState.notebook.length}
@@ -557,6 +571,10 @@ export default function App() {
       {showTeacherModal && (
         <TeacherDataModal
           firebaseUser={firebaseUser}
+          workspaceToken={workspaceToken}
+          isCheckingAuth={isCheckingWorkspaceAuth}
+          isSigningIn={isWorkspaceSigningIn}
+          authNotice={workspaceAuthNotice}
           researchMode={researchMode}
           onToggleResearchMode={(enabled) => {
             soundEngine.playClick();
@@ -564,10 +582,31 @@ export default function App() {
             setResearchMode(enabled);
           }}
           onSignIn={async () => {
-            await signInWithGoogle();
+            setIsWorkspaceSigningIn(true);
+            setWorkspaceAuthNotice(null);
+            try {
+              const { user, accessToken } = await signInWithGoogle();
+              setFirebaseUser(user);
+              setWorkspaceToken(accessToken);
+            } catch (err) {
+              console.error('Google Workspace sign-in failed:', err);
+              setWorkspaceAuthNotice(
+                'Login Google dibatalkan atau pop-up diblokir. Izinkan pop-up browser lalu coba lagi.',
+              );
+            } finally {
+              setIsWorkspaceSigningIn(false);
+            }
           }}
           onSignOut={async () => {
             await signOutGoogle();
+            setFirebaseUser(null);
+            setWorkspaceToken(null);
+            setWorkspaceAuthNotice(null);
+          }}
+          onTokenExpired={(message) => {
+            clearWorkspaceAccessToken();
+            setWorkspaceToken(null);
+            setWorkspaceAuthNotice(message);
           }}
           onClose={() => setShowTeacherModal(false)}
         />

@@ -42,9 +42,34 @@ export interface VillageSceneHandles {
   // Mission 6: Balai Pulau (Summit) & Puskesmas
   balaiWindowMat: THREE.MeshStandardMaterial;
   puskesmasWindowMat: THREE.MeshStandardMaterial;
-  // Sky & weather
+  // Sky, wildlife & living energy flow
   sunMesh: THREE.Mesh;
   cloudsGroup: THREE.Group;
+  flagGroup: THREE.Group;
+  soaringBirds: {
+    group: THREE.Group;
+    leftWing: THREE.Object3D;
+    rightWing: THREE.Object3D;
+    radius: number;
+    speed: number;
+    height: number;
+    phase: number;
+    centerX: number;
+    centerZ: number;
+  }[];
+  campfireEmbers: {
+    mesh: THREE.Mesh;
+    offset: number;
+    speed: number;
+    swayRadius: number;
+    angleOffset: number;
+  }[];
+  powerPulses: {
+    mesh: THREE.Mesh;
+    curve: THREE.QuadraticBezierCurve3;
+    offset: number;
+    speed: number;
+  }[];
 }
 
 /**
@@ -325,12 +350,35 @@ function createPowerCable(
   from: THREE.Vector3,
   to: THREE.Vector3,
   mat: THREE.MeshStandardMaterial,
-): THREE.Mesh {
+): { mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3 } {
   const mid = from.clone().lerp(to, 0.5);
   mid.y -= 0.42;
   const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
   const geo = new THREE.TubeGeometry(curve, 12, 0.025, 5, false);
-  return new THREE.Mesh(geo, mat);
+  return { mesh: new THREE.Mesh(geo, mat), curve };
+}
+
+/**
+ * Composite 3-part coastal seabird with articulated flapping wings.
+ */
+function createSoaringBird(bodyMat: THREE.MeshStandardMaterial, wingMat: THREE.MeshStandardMaterial) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 5), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  group.add(body);
+
+  const leftWing = new THREE.Group();
+  const lBlade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.025, 0.12), wingMat);
+  lBlade.position.x = -0.19;
+  leftWing.add(lBlade);
+
+  const rightWing = new THREE.Group();
+  const rBlade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.025, 0.12), wingMat);
+  rBlade.position.x = 0.19;
+  rightWing.add(rBlade);
+
+  group.add(leftWing, rightWing);
+  return { group, leftWing, rightWing };
 }
 
 export function buildEnergenzVillage(
@@ -475,6 +523,25 @@ export function buildEnergenzVillage(
     cloudsGroup.add(c);
   }
   root.add(cloudsGroup);
+
+  // Soaring coastal seabirds circling above Pulau ENERGENZ
+  const birdBodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const birdWingMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 });
+  const birdSpecs = [
+    { radius: 8.6, speed: 0.32, height: 7.4, phase: 0.4, centerX: 0.5, centerZ: -2.0 },
+    { radius: 6.4, speed: 0.38, height: 8.3, phase: 2.5, centerX: 1.8, centerZ: -3.2 },
+    { radius: 10.2, speed: 0.27, height: 6.8, phase: 4.3, centerX: -1.2, centerZ: -1.4 },
+  ];
+  const soaringBirds = birdSpecs.map((spec) => {
+    const bird = createSoaringBird(birdBodyMat, birdWingMat);
+    bird.group.position.set(
+      spec.centerX + Math.cos(spec.phase) * spec.radius,
+      spec.height,
+      spec.centerZ + Math.sin(spec.phase) * spec.radius,
+    );
+    root.add(bird.group);
+    return { ...bird, ...spec };
+  });
 
   // --- 2. Flowing Mountain River & Wooden Footbridge ---
   const riverCurve = new THREE.CatmullRomCurve3([
@@ -747,21 +814,24 @@ export function buildEnergenzVillage(
   scWin2.position.set(0.98, 1.02, 0.96);
   schoolSector.add(scDoor, scWin1, scWin2);
 
-  // Indonesian Flagpole (Merah-Putih) in schoolyard
+  // Indonesian Flagpole (Merah-Putih) in schoolyard with wind-fluttering pivot
   const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.75, 8), steelMat);
   flagPole.position.set(-2.15, 1.38, 1.15);
   schoolSector.add(flagPole);
+  const flagGroup = new THREE.Group();
+  flagGroup.position.set(-2.15, 2.51, 1.15);
   const flagRed = new THREE.Mesh(
     new THREE.BoxGeometry(0.55, 0.18, 0.03),
     new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 }),
   );
-  flagRed.position.set(-1.87, 2.6, 1.15);
+  flagRed.position.set(0.28, 0.09, 0);
   const flagWhite = new THREE.Mesh(
     new THREE.BoxGeometry(0.55, 0.18, 0.03),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }),
   );
-  flagWhite.position.set(-1.87, 2.42, 1.15);
-  schoolSector.add(flagRed, flagWhite);
+  flagWhite.position.set(0.28, -0.09, 0);
+  flagGroup.add(flagRed, flagWhite);
+  schoolSector.add(flagGroup);
 
   // Interactive Pivoting Rooftop Solar Panel Array (Mission 2 live tilt + dust overlay!)
   const schoolSolarPivot = new THREE.Group();
@@ -988,6 +1058,24 @@ export function buildEnergenzVillage(
   const campfireLight = new THREE.PointLight(0xff7b29, 2.2, 6.5, 2);
   campfireLight.position.set(0, 0.65, 0);
   campfireGroup.add(campfireLight);
+
+  // Rising golden embers drifting above campfire
+  const emberGeo = new THREE.OctahedronGeometry(0.045, 0);
+  const emberMatA = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+  const emberMatB = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+  const campfireEmbers = Array.from({ length: 6 }, (_, i) => {
+    const mesh = new THREE.Mesh(emberGeo, i % 2 === 0 ? emberMatA : emberMatB);
+    mesh.position.set(0, 0.4, 0);
+    campfireGroup.add(mesh);
+    return {
+      mesh,
+      offset: i / 6,
+      speed: 0.42 + (i % 3) * 0.11,
+      swayRadius: 0.12 + (i % 3) * 0.05,
+      angleOffset: i * 1.1,
+    };
+  });
+
   campGroup.add(campfireGroup);
 
   // Pusat Jaringan & Solar-Battery Microgrid Hub (Mission 5 landmark)
@@ -1261,9 +1349,23 @@ export function buildEnergenzVillage(
     [4, 5],
     [0, 4],
   ];
-  for (const [a, b] of cablePairs) {
-    root.add(createPowerCable(poleTops[a], poleTops[b], powerLineMat));
-  }
+  const pulseGeo = new THREE.SphereGeometry(0.085, 8, 8);
+  const pulseMatMint = new THREE.MeshBasicMaterial({ color: 0x2ee6a6 });
+  const pulseMatGold = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+  const powerPulses: VillageSceneHandles['powerPulses'] = [];
+  cablePairs.forEach(([a, b], idx) => {
+    const { mesh, curve } = createPowerCable(poleTops[a], poleTops[b], powerLineMat);
+    root.add(mesh);
+    const orb = new THREE.Mesh(pulseGeo, idx % 2 === 0 ? pulseMatMint : pulseMatGold);
+    orb.position.copy(poleTops[a]);
+    root.add(orb);
+    powerPulses.push({
+      mesh: orb,
+      curve,
+      offset: (idx * 0.19) % 1,
+      speed: 0.34 + (idx % 3) * 0.06,
+    });
+  });
 
   return {
     root,
@@ -1302,5 +1404,9 @@ export function buildEnergenzVillage(
     puskesmasWindowMat,
     sunMesh,
     cloudsGroup,
+    flagGroup,
+    soaringBirds,
+    campfireEmbers,
+    powerPulses,
   };
 }
